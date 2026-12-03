@@ -1,0 +1,17 @@
+{
+  "programs": {
+    "freehand": {
+      "name": "Freehand",
+      "icon": "my-icons/freehand.svg",
+      "tint": true,
+      "tile": "#ff8a2a",
+      "color": "#ffffff",
+      "match": [
+        "freehand-herdr"
+      ],
+      "run": [
+        "freehand-herdr"
+      ]
+    }
+  }
+}

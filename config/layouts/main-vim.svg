@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="450" viewBox="0 0 720 450">
+<rect width="720" height="450" rx="12" fill="#111318"/>
+<path d="M12 0h180v450H12Q0 450 0 438V12Q0 0 12 0" fill="#1b1e24"/>
+<g fill="#cbd5e1" font-family="monospace" font-size="15"><text x="20" y="32">Herdr · Vim</text><text x="20" y="85">Spaces</text><text x="20" y="250">Agents</text></g>
+<g fill="#334155"><rect x="20" y="105" width="150" height="24" rx="5"/><rect x="20" y="140" width="125" height="12" rx="3"/><rect x="20" y="275" width="135" height="12" rx="3"/><rect x="204" y="12" width="110" height="27" rx="7"/></g>
+<rect x="206" y="54" width="500" height="356" rx="10" fill="#171b22" stroke="#ff8a2a"/>
+<path d="M206 86h500" stroke="#334155"/>
+<g fill="#94a3b8" font-family="monospace" font-size="13"><text x="223" y="75">terminal</text><text x="224" y="116">❯ _</text><text x="215" y="433">Ctrl-h/j/k/l · Ctrl-b prefix</text></g></svg>

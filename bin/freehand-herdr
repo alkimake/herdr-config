@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Locate the installed Freehand environment without machine-specific paths."""
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+
+
+def candidates():
+    explicit = os.environ.get('FREEHAND_PYTHON')
+    if explicit:
+        yield [explicit]
+        return
+    executable = shutil.which('freehand')
+    if executable:
+        try:
+            line = Path(executable).resolve().open().readline().strip()
+            if line.startswith('#!'):
+                yield shlex.split(line[2:])
+        except (OSError, UnicodeError):
+            pass
+    uv = shutil.which('uv')
+    if uv:
+        try:
+            result = subprocess.run([uv, 'tool', 'dir'], capture_output=True, text=True, timeout=15)
+            if result.returncode == 0 and result.stdout.strip():
+                yield [str(Path(result.stdout.strip()) / 'freehand-ai/bin/python')]
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    yield [str(Path.home() / '.local/share/uv/tools/freehand-ai/bin/python')]
+    yield [sys.executable]
+
+
+def main():
+    home = Path(os.environ.get('HERDR_APP_HOME', Path.home() / '.config/herdr-app'))
+    bridge = home / 'integrations/freehand/bridge.py'
+    if not bridge.is_file():
+        sys.exit(f'Missing Herdr adapter: {bridge}. Run herdr-config/install.sh.')
+    for command in candidates():
+        try:
+            probe = subprocess.run(command + ['-c', 'import freehand.cli'],
+                                   capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if probe.returncode == 0:
+            os.execvpe(command[0], command + [str(bridge), *sys.argv[1:]], os.environ)
+    sys.exit('Cannot find a Freehand Python environment. Install freehand-ai '
+             '(e.g. uv tool install freehand-ai), or set FREEHAND_PYTHON.')
+
+
+if __name__ == '__main__':
+    main()
