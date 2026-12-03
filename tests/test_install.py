@@ -121,11 +121,49 @@ class InstallTests(unittest.TestCase):
     def test_dry_run_writes_nothing(self):
         with contextlib.redirect_stdout(io.StringIO()):
             code=installer.main(['--dry-run','--config-dir',str(self.config),
-                                 '--bin-dir',str(self.bin),'--backup-dir',str(self.backups)])
+                                 '--bin-dir',str(self.bin),'--backup-dir',str(self.backups),
+                                 '--freehand-dir',str(self.root/'freehand')])
         self.assertEqual(code,0)
         self.assertFalse(self.config.exists())
         self.assertFalse(self.bin.exists())
         self.assertFalse(self.backups.exists())
+
+    def test_freehand_hooks_preserve_config_and_are_idempotent(self):
+        home = self.root/'freehand'
+        home.mkdir()
+        original = {'model':'my-model', 'mcp_servers':{'local':{'command':'server'}},
+                    'hooks':{'pre_bash':'my-policy', 'post_turn':{'command':'my-notifier'}}}
+        (home/'config.json').write_text(json.dumps(original))
+        (home/'config.json').chmod(0o600)
+        with contextlib.redirect_stdout(io.StringIO()):
+            installer.apply(installer.plan(self.config,self.bin,freehand_dir=home),self.backups)
+        value=json.loads((home/'config.json').read_text())
+        self.assertEqual(value['model'],original['model'])
+        self.assertEqual(value['mcp_servers'],original['mcp_servers'])
+        self.assertEqual(value['hooks']['pre_bash'][0],'my-policy')
+        self.assertEqual(value['hooks']['post_turn'][0],{'command':'my-notifier'})
+        self.assertEqual((home/'config.json').stat().st_mode & 0o777,0o600)
+        self.assertEqual(installer.plan(self.config,self.bin,freehand_dir=home),[])
+
+    def test_freehand_hook_relocates_without_duplicates(self):
+        old="python3 '/old config/integrations/freehand/status_hook.py'"
+        updated=installer.freehand_hooks({'hooks':{'pre_bash':[{'command':old},'policy']}},'new-command')
+        self.assertEqual(updated['hooks']['pre_bash'],['policy',{'command':'new-command','timeout_s':3}])
+
+    def test_new_freehand_config_is_private(self):
+        home=self.root/'freehand'
+        changes=installer.plan(self.config,self.bin,freehand_dir=home)
+        with contextlib.redirect_stdout(io.StringIO()):
+            installer.apply(changes,self.backups)
+        self.assertEqual((home/'config.json').stat().st_mode & 0o777,0o600)
+
+    def test_malformed_freehand_hooks_stop_plan(self):
+        home=self.root/'freehand'
+        home.mkdir()
+        (home/'config.json').write_text('{"hooks":[]}')
+        with self.assertRaises(ValueError):
+            installer.plan(self.config,self.bin,freehand_dir=home)
+        self.assertFalse(self.config.exists())
 
     def test_bad_markers(self):
         for text in (installer.BEGIN, installer.END, installer.END+installer.BEGIN):

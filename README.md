@@ -8,6 +8,7 @@ Portable personal configuration for **Herdr on Linux and macOS**. Includes:
 - `tmux-prefix`: Ctrl-b opens a tmux-style command popup.
 - Shared key bindings and appearance settings (dark, zoom 1.1, sounds off).
 - Freehand menu entry, icon, portable launcher and real agent-status adapter.
+- Supported Freehand lifecycle hooks so plain `freehand` sessions appear too.
 
 No secrets, sessions, terminal history, remote-machine registrations, runtime
 state, window positions, or Herdr-generated/shipped files belong in this repo.
@@ -42,7 +43,9 @@ herdr-app do layout.switch '{"name":"main-vim"}'
 Herdr hot-reloads personal files. The installer does not restart the app,
 close terminals, change focus, or switch layouts unless `--activate` is given.
 Freehand is available from the agent-launch menu; `freehand-herdr` also works
-inside a Herdr terminal. The normal `freehand` command remains unchanged.
+inside a Herdr terminal. The normal `freehand` executable remains unchanged;
+its user-level config receives supported status hooks (preserving existing
+settings and hooks). No Freehand credentials or local config enter this repo.
 
 ## Update another computer
 
@@ -83,7 +86,7 @@ is updated.
 
 The default targets are `~/.config/herdr-app` (or `$HERDR_APP_HOME`) and
 `~/.local/bin`. Advanced options: `--config-dir`, `--bin-dir`, `--backup-dir`,
-`--no-check`, `--activate`. If using a custom config directory, also set
+`--no-check`, `--activate`, `--freehand-dir`, `--no-freehand-hooks`. If using a custom config directory, also set
 `HERDR_APP_HOME` for Herdr and the Freehand launcher. Symlinked target paths
 are refused; this installer copies files rather than linking a Git checkout.
 
@@ -124,10 +127,42 @@ herdr-app check config/mods/tmux-prefix
 ./install.sh --dry-run
 ```
 
+## Freehand visibility across computers
+
+A program icon/name is not agent status. Herdr lists agents only after the
+program reports OSC 7501. Previously, only `freehand-herdr` did this; plain
+`freehand` sessions were missing. Installation now also registers supported
+`on_session_start`, `pre_bash`, and `post_turn` hooks in
+`${FREEHAND_HOME:-~/.freehand}/config.json`. Existing policy/notification hooks,
+model settings, MCP servers and file permissions are preserved. That local
+file is backed up privately and is **never** tracked or uploaded.
+
+- Plain `freehand`: idle at startup, working from the first shell tool, done
+  after a normal turn. Native hooks do not cover initial thinking, all error
+  exits or interruption; use the launcher for full turn status. No guessing
+  from transcript text is involved.
+- `freehand-herdr`: full turn-level status, including thinking and interruption.
+- Already-running plain sessions pick up hooks at their next shell tool or
+  normal turn completion; restarting is not required for that case. New plain
+  sessions are listed from startup. Launcher updates need a relaunch.
+- Every machine needs the config **and an actual Freehand installation/login**.
+  Installing this config never installs an agent runtime automatically.
+- Both Herdr cores must be connected (`hc machine ls`). Visibility is live
+  status, not conversation/history synchronization. Local config updates alone
+  do not create remote connections.
+
+Use `--no-freehand-hooks` to skip new hook registration (it does not remove
+previously registered hooks), or `--freehand-dir` for another Freehand home.
+Custom Herdr directories are supported: hook commands target the chosen path.
+If an agent is missing, inspect `hc get TERMINAL`: `reported: true` and
+`status.app: freehand` confirm that it is reporting. On a connected viewer,
+`hc ls --json` should show the corresponding machine-prefixed terminal.
+
 Native checks run before installation when `herdr-app` is available. They do
 not exercise deferred input handling; try navigation and the prefix popup in
 the app too. GitHub CI runs offline Python checks on Linux and macOS; native
-checks require an installed Herdr app. No other computer has been tested yet.
+checks require an installed Herdr app. Installation has also been smoke-tested
+on a MacBook; no model/provider calls are required for these checks.
 The Freehand adapter uses its internal Python API; recheck it after upgrading.
 See `config/integrations/freehand/README.md`.
 

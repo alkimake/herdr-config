@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,7 @@ import uuid
 ROOT = Path(__file__).resolve().parent
 MERGED = {'settings.json', 'keys.json', 'programs.json'}
 FILES = ['layouts/main-vim.json', 'layouts/main-vim.svg', 'my-icons/freehand.svg',
-         'integrations/freehand/README.md',
+         'integrations/freehand/README.md', 'integrations/freehand/status_hook.py',
          'integrations/freehand/bridge.py', 'integrations/freehand/test_bridge.py']
 MODS = ['vim-nav', 'tmux-prefix']
 BEGIN = '<!-- herdr-config:begin -->'
@@ -70,7 +71,36 @@ class Change:
     mode: int
 
 
-def plan(config_dir, bin_dir, profile=None):
+def freehand_hooks(current, command):
+    result = dict(current)
+    hooks = result.get('hooks')
+    if hooks is None:
+        hooks = {}
+    if not isinstance(hooks, dict):
+        raise ValueError('Freehand hooks must be an object; existing config was not changed')
+    hooks = dict(hooks)
+    for event in ('on_session_start', 'pre_bash', 'post_turn'):
+        entries = hooks.get(event, [])
+        if isinstance(entries, (str, dict)):
+            entries = [entries]
+        if not isinstance(entries, list):
+            raise ValueError(f'Freehand {event} hooks must be a list, string or object')
+        kept = []
+        for entry in entries:
+            existing = entry if isinstance(entry, str) else entry.get('command', '') if isinstance(entry, dict) else ''
+            try:
+                managed = any(part.endswith('/integrations/freehand/status_hook.py')
+                              for part in shlex.split(existing))
+            except ValueError:
+                managed = False
+            if not managed:
+                kept.append(entry)
+        hooks[event] = [*kept, {'command': command, 'timeout_s': 3}]
+    result['hooks'] = hooks
+    return result
+
+
+def plan(config_dir, bin_dir, profile=None, freehand_dir=None):
     patches = read_json(profile) if profile else {}
     if set(patches) - MERGED or any(not isinstance(v, dict) for v in patches.values()):
         raise ValueError('Profile must contain only object patches for settings.json, keys.json, programs.json')
@@ -101,6 +131,16 @@ def plan(config_dir, bin_dir, profile=None):
                   for name, data in payloads.items()]
     candidates.append(Change(bin_dir / 'freehand-herdr', Path('bin/freehand-herdr'),
                              (ROOT / 'bin/freehand-herdr').read_bytes(), 0o755))
+    if freehand_dir is not None:
+        target = freehand_dir / 'config.json'
+        safe_target(target)
+        current = read_json(target) if target.exists() else {}
+        command = (shlex.quote(sys.executable) + ' ' +
+                   shlex.quote(str(config_dir / 'integrations/freehand/status_hook.py')))
+        updated = freehand_hooks(current, command)
+        data = (json.dumps(updated, indent=2, ensure_ascii=False) + '\n').encode()
+        mode = target.stat().st_mode & 0o777 if target.exists() else 0o600
+        candidates.append(Change(target, Path('freehand/config.json'), data, mode))
     changes = []
     for change in candidates:
         safe_target(change.target)
@@ -164,13 +204,16 @@ def main(argv=None):
     parser.add_argument('--bin-dir', type=Path, default=Path.home() / '.local/bin')
     parser.add_argument('--backup-dir', type=Path,
                         default=Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state')) / 'herdr-config/backups')
+    parser.add_argument('--freehand-dir', type=Path, default=Path(os.environ.get('FREEHAND_HOME') or Path.home() / '.freehand'))
+    parser.add_argument('--no-freehand-hooks', action='store_true', help='do not register status hooks for plain freehand')
     parser.add_argument('--no-check', action='store_true', help='skip native mod preflight checks')
     parser.add_argument('--activate', action='store_true', help='switch the running Herdr window to main-vim after install')
     args = parser.parse_args(argv)
     # absolute() retains symlinks, so safe_target can reject them.
     config_dir, bin_dir = args.config_dir.expanduser().absolute(), args.bin_dir.expanduser().absolute()
     try:
-        changes = plan(config_dir, bin_dir, args.profile)
+        freehand_dir = None if args.no_freehand_hooks else args.freehand_dir.expanduser().absolute()
+        changes = plan(config_dir, bin_dir, args.profile, freehand_dir)
         print(f'{len(changes)} file(s) to update in {config_dir} and {bin_dir}')
         if args.dry_run:
             for change in changes:

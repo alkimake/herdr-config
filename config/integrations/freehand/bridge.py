@@ -61,6 +61,8 @@ def main():
     from freehand.cli import main as freehand_main
     from freehand.runtime.agent import Agent, Cancelled
 
+    previous = os.environ.get("HERDR_FREEHAND_BRIDGE")
+    os.environ["HERDR_FREEHAND_BRIDGE"] = os.environ.get("HC_TERMINAL_ID", "")
     reporter = Reporter()
     original = install(Agent, reporter, Cancelled)
     reporter.report("idle")
@@ -70,6 +72,10 @@ def main():
         Agent.run_turn = original
         reporter.report("clear")
         reporter.close()
+        if previous is None:
+            os.environ.pop("HERDR_FREEHAND_BRIDGE", None)
+        else:
+            os.environ["HERDR_FREEHAND_BRIDGE"] = previous
 
 
 if __name__ == "__main__":
